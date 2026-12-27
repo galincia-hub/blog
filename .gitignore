@@ -4,3 +4,8 @@ _site/
 .jekyll-metadata
 Gemfile.lock
 vendor/
+
+# 관리자 비밀번호 등 로컬 비밀값 (커밋 금지)
+.env
+.env.*
+!.env.example

@@ -13,6 +13,10 @@ bundle exec jekyll serve
 ```
 http://localhost:4000 접속
 
+## 관리자 인증
+
+관리자 비밀번호 해시 생성과 설정은 [ADMIN_AUTH_SETUP.md](ADMIN_AUTH_SETUP.md)를 참고하세요.
+
 ## 글 생성
 ```
 python scripts/generate_thumbnail.py --title "제목" --category it --slug my-slug
