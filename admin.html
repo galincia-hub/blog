@@ -171,7 +171,7 @@ mark{background:#fff59d;border-radius:2px;padding:0 1px}
     <div class="login-title">모아가이드 관리자</div>
     <div class="login-sub">비밀번호를 입력하세요</div>
     <input type="password" id="pw" class="login-input" placeholder="••••"
-           maxlength="6" onkeydown="if(event.key==='Enter')doLogin()" autofocus>
+           onkeydown="if(event.key==='Enter')doLogin()" autofocus>
     <button class="login-btn" onclick="doLogin()">로그인</button>
     <div id="pw-err" class="login-err"></div>
   </div>
@@ -293,13 +293,12 @@ mark{background:#fff59d;border-radius:2px;padding:0 1px}
 
 <div id="toast"></div>
 
+<script src="admin-auth-config.js"></script>
 <script>
 {% raw %}
 // ══════════════════════════════
 //  CONFIG
 // ══════════════════════════════
-const PASS = '0408';
-
 const CAT = {
   it:      { label:'IT 정보',   cls:'bc-it',      border:'#2d6b4f', statBg:'#e8f5e9', statColor:'#2d6b4f' },
   life:    { label:'생활 정보', cls:'bc-life',     border:'#1a237e', statBg:'#e6f1fb', statColor:'#1a237e' },
@@ -339,18 +338,57 @@ let actTag = null, sortDir = 'newest', searchQ = '';
 // ══════════════════════════════
 //  AUTH
 // ══════════════════════════════
-function doLogin() {
-  const v = document.getElementById('pw').value;
-  if (v === PASS) {
-    sessionStorage.setItem('mg_auth','1');
-    localStorage.setItem('moaguide_admin','true');
-    document.getElementById('login-screen').style.display = 'none';
-    document.getElementById('admin-panel').style.display  = 'block';
-    loadPosts();
-  } else {
-    document.getElementById('pw-err').textContent = '비밀번호가 틀렸습니다.';
-    document.getElementById('pw').value = '';
+const adminHash = window.ADMIN_PW_SHA256;
+const adminAuthReady = typeof adminHash === 'string' && adminHash.length === 64 && adminHash.toLowerCase() !== 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855' &&
+  /^[0-9a-f]+$/i.test(adminHash) && window.isSecureContext &&
+  typeof window.crypto?.subtle?.digest === 'function' && typeof TextEncoder === 'function';
+
+async function hashAdminPassword(password) {
+  const bytes = new TextEncoder().encode(password);
+  const digest = await window.crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+const adminAuthError = '관리자 인증이 설정되지 않았습니다.';
+let loginPending = false;
+
+function showAdminPanel() {
+  if (document.getElementById('admin-panel').style.display === 'block') return;
+  document.getElementById('login-screen').style.display = 'none';
+  document.getElementById('admin-panel').style.display  = 'block';
+  loadPosts();
+}
+
+async function doLogin() {
+  const error = document.getElementById('pw-err');
+  if (!adminAuthReady) {
+    error.textContent = adminAuthError;
+    return;
   }
+  if (loginPending) return;
+
+  const input = document.getElementById('pw');
+  loginPending = true;
+  try {
+    if (input.value === '') {
+      error.textContent = '비밀번호가 틀렸습니다.';
+      return;
+    }
+    const hash = await hashAdminPassword(input.value);
+    if (hash !== adminHash.toLowerCase()) {
+      error.textContent = '비밀번호가 틀렸습니다.';
+      input.value = '';
+      return;
+    }
+    localStorage.setItem('moaguide_admin', 'true');
+    sessionStorage.setItem('mg_auth', adminHash);
+  } catch {
+    error.textContent = adminAuthError;
+    return;
+  } finally {
+    loginPending = false;
+  }
+  showAdminPanel();
 }
 function doLogout() {
   sessionStorage.removeItem('mg_auth');
@@ -358,11 +396,19 @@ function doLogout() {
   location.reload();
 }
 window.addEventListener('load', () => {
-  if (sessionStorage.getItem('mg_auth') === '1') {
-    document.getElementById('login-screen').style.display = 'none';
-    document.getElementById('admin-panel').style.display  = 'block';
-    loadPosts();
+  const error = document.getElementById('pw-err');
+  if (!adminAuthReady) {
+    error.textContent = adminAuthError;
+    return;
   }
+  let sessionMatches;
+  try {
+    sessionMatches = sessionStorage.getItem('mg_auth') === adminHash;
+  } catch {
+    error.textContent = adminAuthError;
+    return;
+  }
+  if (sessionMatches) showAdminPanel();
 });
 
 // ══════════════════════════════
